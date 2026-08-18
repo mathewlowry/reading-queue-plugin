@@ -13,7 +13,7 @@ import { appendToSection, findSection, tidyBlankRuns } from "./sections";
 import { extractUrl, scanInbox, uniqueUrls } from "./scanner";
 import { fetchPage } from "./fetcher";
 import { loadProjectTags, suggestTags } from "./tagger";
-import { buildTaskLine } from "./taskCreator";
+import { buildTaskLine, needsManualTags } from "./taskCreator";
 import { ProcessedItem, ReadingQueueSettings } from "./types";
 
 export interface RunSummary {
@@ -83,7 +83,7 @@ export async function processTodaysNote(
 		applyChanges(data, items, processedUrls, settings, dueDate),
 	);
 
-	const tagme = items.filter((item) => !item.tagged).length;
+	const tagme = items.filter(needsManualTags).length;
 	const plural = items.length === 1 ? "" : "s";
 	const suffix = tagme > 0 ? `, ${tagme} needing manual tags` : "";
 

@@ -20,7 +20,7 @@ export function sanitiseTitle(raw: string): string {
 	let title = raw.replace(/\s+/g, " ").trim();
 	if (!title) title = "(untitled)";
 
-	title = title.replace(/([[\]])/g, "\\$1").replace(/\|/g, "\\|");
+	title = title.replace(/([[\]])/g, "\$1").replace(/\|/g, "\|");
 
 	if (title.length > MAX_TITLE_CHARS) {
 		title = `${title.slice(0, MAX_TITLE_CHARS - 1).trimEnd()}…`;
@@ -29,11 +29,20 @@ export function sanitiseTitle(raw: string): string {
 }
 
 /**
- * Build the task line. An item whose tagging failed gets #tagme so it surfaces
+ * True when an item would otherwise arrive with no project tag at all — either
+ * because tagging failed, or because it succeeded and nothing matched. Both
+ * cases need a human eye, so both get #tagme.
+ */
+export function needsManualTags(item: ProcessedItem): boolean {
+	return !item.tagged || item.tags.length === 0;
+}
+
+/**
+ * Build the task line. An item with no project tags gets #tagme so it surfaces
  * for manual review rather than silently arriving untagged.
  */
 export function buildTaskLine(item: ProcessedItem, dueDate: string): string {
-	const tags = item.tagged ? item.tags : [TAGME_TAG];
+	const tags = needsManualTags(item) ? [TAGME_TAG] : item.tags;
 
 	return [
 		"- [ ]",

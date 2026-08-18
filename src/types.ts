@@ -60,6 +60,6 @@ export interface ProcessedItem {
 	url: string;
 	title: string;
 	tags: string[];
-	/** False when tagging failed — the task gets #tagme instead. */
+	/** False when tagging failed. Zero tags — for either reason — means #tagme. */
 	tagged: boolean;
 }
