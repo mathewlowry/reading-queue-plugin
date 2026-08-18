@@ -29,6 +29,10 @@ const SYSTEM_PROMPT =
 	"Return only tags that are relevant to the resource. " +
 	"An empty list is a correct and expected answer when nothing fits — never stretch " +
 	"for a match. " +
+	"The tags are hierarchical, separated by slashes. Return only the most specific tag " +
+	"that fits: if a resource belongs under atprotocol/identity/age, return that alone " +
+	"and not atprotocol/identity or atprotocol as well. Return a parent tag only when the " +
+	"resource fits the parent but none of its children. " +
 	"Report your confidence in the tags you chose: 'high' when the resource clearly " +
 	"belongs under them, 'medium' when it fits but sits at the edge of the description, " +
 	"'low' when the match is borderline and a human should check it. Judge confidence on " +
@@ -200,10 +204,11 @@ export async function suggestTags(
 		}
 
 		const allowed = new Set(bareTags);
-		const tags = parsed.tags
-			.filter((tag): tag is string => typeof tag === "string")
-			.filter((tag) => allowed.has(tag))
-			.map((tag) => `#${tag}`);
+		const tags = dropAncestorTags(
+			parsed.tags
+				.filter((tag): tag is string => typeof tag === "string")
+				.filter((tag) => allowed.has(tag)),
+		).map((tag) => `#${tag}`);
 
 		return {
 			tags,
@@ -214,6 +219,25 @@ export async function suggestTags(
 	} catch (error) {
 		return failure(error instanceof Error ? error.message : String(error));
 	}
+}
+
+/**
+ * Keep only the most specific tag on each branch of the hierarchy: drop any tag
+ * that is a proper ancestor of another tag in the same list.
+ *
+ * `atprotocol/identity/age` implies `atprotocol/identity` and `atprotocol` —
+ * Obsidian already surfaces the child under a search for either parent, so
+ * returning the pair adds noise and no reach. The system prompt asks for this
+ * too, but enforcing it here makes it a guarantee rather than a hope.
+ *
+ * Comparison is on the slash boundary, so `atprotocol/identity` is an ancestor
+ * of `atprotocol/identity/age` but not of an unrelated `atprotocol/identityx`.
+ * Order is preserved.
+ */
+export function dropAncestorTags(tags: string[]): string[] {
+	return tags.filter(
+		(candidate) => !tags.some((other) => other !== candidate && other.startsWith(`${candidate}/`)),
+	);
 }
 
 /**
