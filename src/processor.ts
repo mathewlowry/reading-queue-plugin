@@ -13,12 +13,15 @@ import { appendToSection, findSection, tidyBlankRuns } from "./sections";
 import { extractUrl, scanInbox, uniqueUrls } from "./scanner";
 import { fetchPage } from "./fetcher";
 import { loadProjectTags, suggestTags } from "./tagger";
-import { buildTaskLine, needsManualTags } from "./taskCreator";
+import { buildTaskLine, isBorderline, needsManualTags } from "./taskCreator";
 import { ProcessedItem, ReadingQueueSettings } from "./types";
 
 export interface RunSummary {
 	processed: number;
+	/** Items that arrived with no project tag, so carry #tagme. */
 	tagme: number;
+	/** Items tagged, but with low confidence, so carry #low. */
+	borderline: number;
 	message: string;
 	/** True when there was genuinely nothing to do. */
 	idle: boolean;
@@ -58,14 +61,21 @@ export async function processTodaysNote(
 		const result = await suggestTags(settings, projectTags, {
 			url,
 			title: page.title,
+			description: page.description,
 			content: page.content,
+			shell: page.shell,
 		});
 
 		if (settings.debug) {
 			console.log(`[reading-queue] ${url}`, {
 				fetched: page.ok,
+				shell: page.shell,
 				title: page.title,
+				description: page.description,
+				excerptChars: page.content.length,
 				tags: result.tags,
+				confidence: result.confidence,
+				reasoning: result.reasoning,
 				error: result.error,
 			});
 		}
@@ -75,6 +85,7 @@ export async function processTodaysNote(
 			title: page.title,
 			tags: result.tags,
 			tagged: result.ok,
+			confidence: result.confidence,
 		});
 	}
 
@@ -84,12 +95,18 @@ export async function processTodaysNote(
 	);
 
 	const tagme = items.filter(needsManualTags).length;
+	const borderline = items.filter(isBorderline).length;
 	const plural = items.length === 1 ? "" : "s";
-	const suffix = tagme > 0 ? `, ${tagme} needing manual tags` : "";
+
+	const notes: string[] = [];
+	if (tagme > 0) notes.push(`${tagme} needing manual tags`);
+	if (borderline > 0) notes.push(`${borderline} tagged with low confidence`);
+	const suffix = notes.length > 0 ? `, ${notes.join(", ")}` : "";
 
 	return {
 		processed: items.length,
 		tagme,
+		borderline,
 		idle: false,
 		message: `Reading queue: added ${items.length} item${plural}${suffix}`,
 	};
@@ -139,5 +156,5 @@ export function applyChanges(
 }
 
 function idle(message: string): RunSummary {
-	return { processed: 0, tagme: 0, idle: true, message };
+	return { processed: 0, tagme: 0, borderline: 0, idle: true, message };
 }

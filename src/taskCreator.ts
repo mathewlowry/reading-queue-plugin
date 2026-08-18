@@ -10,6 +10,7 @@ const MAX_TITLE_CHARS = 100;
 
 export const READ_TAG = "#readme";
 export const TAGME_TAG = "#tagme";
+export const LOW_CONFIDENCE_TAG = "#low";
 
 /**
  * Make a page title safe to sit inside a markdown link label: collapse
@@ -38,11 +39,26 @@ export function needsManualTags(item: ProcessedItem): boolean {
 }
 
 /**
+ * True when the model assigned tags but rated the match borderline. Only
+ * meaningful alongside real tags: an item with no tags is already flagged with
+ * #tagme, and #low would add nothing to it.
+ */
+export function isBorderline(item: ProcessedItem): boolean {
+	return !needsManualTags(item) && item.confidence === "low";
+}
+
+/**
  * Build the task line. An item with no project tags gets #tagme so it surfaces
- * for manual review rather than silently arriving untagged.
+ * for manual review rather than silently arriving untagged; an item whose tags
+ * the model judged borderline gets #low alongside them, so you can see at a
+ * glance which tags are worth a second look.
  */
 export function buildTaskLine(item: ProcessedItem, dueDate: string): string {
-	const tags = needsManualTags(item) ? [TAGME_TAG] : item.tags;
+	const tags = needsManualTags(item)
+		? [TAGME_TAG]
+		: isBorderline(item)
+			? [...item.tags, LOW_CONFIDENCE_TAG]
+			: item.tags;
 
 	return [
 		"- [ ]",

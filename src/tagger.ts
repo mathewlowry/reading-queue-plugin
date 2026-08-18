@@ -5,35 +5,97 @@
  * than the Anthropic SDK, which is Node-only and would break the plugin on
  * mobile. The reply is constrained by a JSON schema whose `enum` is the user's
  * own tag list, so the model cannot invent a tag that doesn't exist.
+ *
+ * The tag list is not just names: each tag carries the description and worked
+ * examples written beside it in the project tags note. A bare slug like
+ * `atprotocol/atscience` leaves the model guessing what the tag covers; the
+ * description and the yes/no examples are what turn the guess into a judgement.
  */
 
 import { App, TFile, requestUrl } from "obsidian";
-import { ReadingQueueSettings, TagResult } from "./types";
+import { Confidence, ProjectTag, ReadingQueueSettings, TagResult } from "./types";
 
 const API_URL = "https://api.anthropic.com/v1/messages";
 const ANTHROPIC_VERSION = "2023-06-01";
-const MAX_TOKENS = 512;
+const MAX_TOKENS = 1024;
+
+const CONFIDENCE_VALUES: Confidence[] = ["high", "medium", "low"];
 
 const SYSTEM_PROMPT =
 	"You tag reading-queue resources against a fixed list of the user's project tags. " +
-	"Return only tags that are clearly relevant to the resource. " +
-	"An empty list is a correct and expected answer when nothing fits — never stretch for a match.";
+	"Each tag comes with a description of what it covers and, usually, examples of " +
+	"resources that do or do not belong under it. Judge against those, not against the " +
+	"tag name alone. " +
+	"Return only tags that are relevant to the resource. " +
+	"An empty list is a correct and expected answer when nothing fits — never stretch " +
+	"for a match. " +
+	"Report your confidence in the tags you chose: 'high' when the resource clearly " +
+	"belongs under them, 'medium' when it fits but sits at the edge of the description, " +
+	"'low' when the match is borderline and a human should check it. Judge confidence on " +
+	"the tags you returned — if you return no tags, judge how sure you are that nothing fits.";
 
-/** Read the project tag list. Accepts any bullet or plain layout — it just harvests #tags. */
-export async function loadProjectTags(app: App, path: string): Promise<string[]> {
+/**
+ * Read the project tag list.
+ *
+ * The format is one top-level bullet per tag — `* #tag - what it covers` — with
+ * optional indented `yes:` / `no:` example lines beneath it. Indented lines that
+ * are neither become extra description, so a long definition can wrap.
+ *
+ * A tag is only recognised on an unindented line, which keeps a `#` inside an
+ * example URL (`https://example.com/#/settings`) from being read as a tag.
+ */
+export async function loadProjectTags(app: App, path: string): Promise<ProjectTag[]> {
 	const file = app.vault.getAbstractFileByPath(path);
 	if (!(file instanceof TFile)) return [];
 
 	const raw = await app.vault.cachedRead(file);
-	const found = raw.match(/#[A-Za-z0-9_\-/]+/g) ?? [];
 
 	const seen = new Set<string>();
-	const tags: string[] = [];
-	for (const tag of found) {
-		if (seen.has(tag)) continue;
-		seen.add(tag);
-		tags.push(tag);
+	const tags: ProjectTag[] = [];
+	let current: ProjectTag | null = null;
+
+	for (const line of raw.split("\n")) {
+		if (!line.trim()) continue;
+
+		if (/^\s/.test(line)) {
+			if (!current) continue;
+
+			const example = /^\s*[*\-+]?\s*(yes|no)\s*[:\-]\s*(.+)$/i.exec(line);
+			if (example) {
+				const [, verdict, value] = example;
+				const target =
+					verdict.toLowerCase() === "yes"
+						? current.positiveExamples
+						: current.negativeExamples;
+				target.push(value.trim());
+			} else {
+				// Wrapped description text.
+				const text = line.replace(/^\s*[*\-+]?\s*/, "").trim();
+				current.description = current.description ? `${current.description} ${text}` : text;
+			}
+			continue;
+		}
+
+		const match = /#[A-Za-z0-9_\-/]+/.exec(line);
+		if (!match) continue;
+		if (seen.has(match[0])) {
+			// Duplicate tag line: ignore it, and make sure any example lines
+			// beneath it don't attach to whatever tag came before.
+			current = null;
+			continue;
+		}
+		seen.add(match[0]);
+
+		// Everything after the tag is its description, minus a separator.
+		const description = line
+			.slice(match.index + match[0].length)
+			.replace(/^\s*[—–:-]+\s*/, "")
+			.trim();
+
+		current = { tag: match[0], description, positiveExamples: [], negativeExamples: [] };
+		tags.push(current);
 	}
+
 	return tags;
 }
 
@@ -43,18 +105,18 @@ export async function loadProjectTags(app: App, path: string): Promise<string[]>
  */
 export async function suggestTags(
 	settings: ReadingQueueSettings,
-	projectTags: string[],
-	page: { url: string; title: string; content: string },
+	projectTags: ProjectTag[],
+	page: { url: string; title: string; description: string; content: string; shell: boolean },
 ): Promise<TagResult> {
 	if (!settings.apiKey) {
-		return { tags: [], ok: false, error: "No API key configured" };
+		return failure("No API key configured");
 	}
 	if (projectTags.length === 0) {
-		return { tags: [], ok: false, error: "No project tags found" };
+		return failure("No project tags found");
 	}
 
 	// The schema enum uses bare names; the leading # goes back on afterwards.
-	const bareTags = projectTags.map((tag) => tag.replace(/^#/, ""));
+	const bareTags = projectTags.map((entry) => entry.tag.replace(/^#/, ""));
 
 	const body = {
 		model: settings.model,
@@ -64,11 +126,8 @@ export async function suggestTags(
 			{
 				role: "user",
 				content:
-					`Available project tags:\n${bareTags.map((t) => `- ${t}`).join("\n")}\n\n` +
-					`Resource:\n` +
-					`- URL: ${page.url}\n` +
-					`- Title: ${page.title}\n` +
-					`- Content excerpt: ${page.content || "(page could not be fetched)"}\n\n` +
+					`Available project tags:\n\n${describeTags(projectTags)}\n\n` +
+					`Resource:\n${describeResource(page)}\n\n` +
 					`Which of the available project tags is this resource relevant to?`,
 			},
 		],
@@ -78,12 +137,20 @@ export async function suggestTags(
 				schema: {
 					type: "object",
 					properties: {
+						reasoning: {
+							type: "string",
+							description: "One sentence: why these tags fit, or why none of them do.",
+						},
 						tags: {
 							type: "array",
 							items: { type: "string", enum: bareTags },
 						},
+						confidence: {
+							type: "string",
+							enum: CONFIDENCE_VALUES,
+						},
 					},
-					required: ["tags"],
+					required: ["reasoning", "tags", "confidence"],
 					additionalProperties: false,
 				},
 			},
@@ -104,11 +171,7 @@ export async function suggestTags(
 		});
 
 		if (response.status !== 200) {
-			return {
-				tags: [],
-				ok: false,
-				error: `API returned ${response.status}: ${truncate(response.text)}`,
-			};
+			return failure(`API returned ${response.status}: ${truncate(response.text)}`);
 		}
 
 		const json = response.json as {
@@ -117,19 +180,23 @@ export async function suggestTags(
 		};
 
 		if (json.stop_reason === "refusal") {
-			return { tags: [], ok: false, error: "Model declined to answer" };
+			return failure("Model declined to answer");
 		}
 
 		const textBlock = (json.content ?? []).find(
 			(block) => block.type === "text" && typeof block.text === "string",
 		);
 		if (!textBlock || !textBlock.text) {
-			return { tags: [], ok: false, error: "No text block in API response" };
+			return failure("No text block in API response");
 		}
 
-		const parsed = JSON.parse(textBlock.text) as { tags?: unknown };
+		const parsed = JSON.parse(textBlock.text) as {
+			tags?: unknown;
+			reasoning?: unknown;
+			confidence?: unknown;
+		};
 		if (!Array.isArray(parsed.tags)) {
-			return { tags: [], ok: false, error: "Response contained no tags array" };
+			return failure("Response contained no tags array");
 		}
 
 		const allowed = new Set(bareTags);
@@ -138,14 +205,77 @@ export async function suggestTags(
 			.filter((tag) => allowed.has(tag))
 			.map((tag) => `#${tag}`);
 
-		return { tags, ok: true };
-	} catch (error) {
 		return {
-			tags: [],
-			ok: false,
-			error: error instanceof Error ? error.message : String(error),
+			tags,
+			reasoning: typeof parsed.reasoning === "string" ? parsed.reasoning : "",
+			confidence: toConfidence(parsed.confidence),
+			ok: true,
 		};
+	} catch (error) {
+		return failure(error instanceof Error ? error.message : String(error));
 	}
+}
+
+/**
+ * Render the tag list for the prompt: name, description, and examples. This is
+ * the payload that turns a slug into something the model can reason about.
+ */
+function describeTags(projectTags: ProjectTag[]): string {
+	return projectTags
+		.map((entry) => {
+			const name = entry.tag.replace(/^#/, "");
+			const lines = [entry.description ? `- ${name}: ${entry.description}` : `- ${name}`];
+
+			if (entry.positiveExamples.length > 0) {
+				lines.push(`    Fits: ${entry.positiveExamples.join(" | ")}`);
+			}
+			if (entry.negativeExamples.length > 0) {
+				lines.push(`    Does not fit: ${entry.negativeExamples.join(" | ")}`);
+			}
+			return lines.join("\n");
+		})
+		.join("\n");
+}
+
+/**
+ * Render the resource. When the fetch came back as an empty shell, say so
+ * plainly — the model should know it is judging from the URL and title rather
+ * than concluding the page was genuinely about nothing.
+ */
+function describeResource(page: {
+	url: string;
+	title: string;
+	description: string;
+	content: string;
+	shell: boolean;
+}): string {
+	const lines = [`- URL: ${page.url}`, `- Title: ${page.title}`];
+
+	if (page.description) {
+		lines.push(`- Page summary: ${page.description}`);
+	}
+
+	if (page.shell) {
+		lines.push(
+			"- Content excerpt: (none — this page is a JavaScript application whose text " +
+				"could not be extracted. Judge from the URL, title, and any page summary above.)",
+		);
+	} else if (page.content) {
+		lines.push(`- Content excerpt: ${page.content}`);
+	} else {
+		lines.push("- Content excerpt: (the page could not be fetched)");
+	}
+
+	return lines.join("\n");
+}
+
+function toConfidence(value: unknown): Confidence {
+	return CONFIDENCE_VALUES.includes(value as Confidence) ? (value as Confidence) : "low";
+}
+
+/** A failed call yields no tags, which the caller turns into #tagme. */
+function failure(error: string): TagResult {
+	return { tags: [], reasoning: "", confidence: "low", ok: false, error };
 }
 
 function truncate(text: string | undefined, limit = 200): string {

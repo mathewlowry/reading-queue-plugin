@@ -41,16 +41,47 @@ export interface SharedLink {
 	lineIndex: number;
 }
 
+/**
+ * One entry from the project tag list: the tag itself, what it covers, and
+ * worked examples of resources that do and don't belong under it.
+ */
+export interface ProjectTag {
+	/** With the leading #, e.g. "#atprotocol/atscience". */
+	tag: string;
+	/** Prose describing what the tag covers. Empty when the line is bare. */
+	description: string;
+	/** Resources that belong under this tag. */
+	positiveExamples: string[];
+	/** Resources that look close but don't belong. */
+	negativeExamples: string[];
+}
+
 /** Result of trying to fetch a shared URL. */
 export interface FetchedPage {
 	title: string;
+	/** og:description or <meta name="description">, empty when absent. */
+	description: string;
+	/** Body text excerpt, empty when nothing usable could be extracted. */
 	content: string;
+	/**
+	 * True when the page loaded but yielded almost no text — a client-rendered
+	 * app whose content arrives via JavaScript we don't run. The tagger is told
+	 * this explicitly, rather than being handed near-empty content and left to
+	 * conclude the page was about nothing.
+	 */
+	shell: boolean;
 	ok: boolean;
 }
+
+/** How sure the model is that the tags it chose actually fit. */
+export type Confidence = "high" | "medium" | "low";
 
 /** Result of asking Claude which project tags apply. */
 export interface TagResult {
 	tags: string[];
+	/** One sentence explaining the choice. Logged in debug mode only. */
+	reasoning: string;
+	confidence: Confidence;
 	ok: boolean;
 	error?: string;
 }
@@ -62,4 +93,6 @@ export interface ProcessedItem {
 	tags: string[];
 	/** False when tagging failed. Zero tags — for either reason — means #tagme. */
 	tagged: boolean;
+	/** Drives the #low marker on borderline tags. */
+	confidence: Confidence;
 }
