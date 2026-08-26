@@ -57,6 +57,37 @@ export class ReadingQueueSettingTab extends PluginSettingTab {
 				}),
 			);
 
+		new Setting(containerEl)
+			.setName("Wait for Sync before the startup run")
+			.setDesc(
+				"Obsidian starts before Sync has finished fetching. Without this, the startup run reads " +
+					"whatever this machine had on disk and misses links shared from your phone or other PC. " +
+					"Adds up to two minutes' delay before the first run of the day; nothing else changes.",
+			)
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.waitForSyncOnStartup).onChange(async (value) => {
+					this.plugin.settings.waitForSyncOnStartup = value;
+					await this.plugin.saveSettings();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Also check earlier days")
+			.setDesc(
+				"How many previous daily notes to sweep as well as today's. 0 = today only. " +
+					"Insurance: a link that was missed reappears on a later run instead of being lost.",
+			)
+			.addText((text) =>
+				text
+					.setPlaceholder("1")
+					.setValue(String(this.plugin.settings.catchUpDays))
+					.onChange(async (value) => {
+						const days = Number.parseInt(value, 10);
+						this.plugin.settings.catchUpDays = Number.isFinite(days) && days > 0 ? days : 0;
+						await this.plugin.saveSettings();
+					}),
+			);
+
 		new Setting(containerEl).setName("Paths").setHeading();
 
 		new Setting(containerEl)

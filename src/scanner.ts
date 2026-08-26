@@ -70,3 +70,24 @@ export function uniqueUrls(links: SharedLink[]): string[] {
 	}
 	return out;
 }
+
+/**
+ * Every URL that already carries a task in the queue section.
+ *
+ * This is the duplicate guard. Deleting the inbox line was meant to be enough,
+ * but that only holds while one machine is doing the deleting: if a second
+ * device processed the same link before the deletion reached it, both tasks
+ * survive the merge. Reading the queue back and refusing to write a URL that is
+ * already there does not depend on timing at all.
+ */
+export function queuedUrls(lines: string[], queueHeading: string): Set<string> {
+	const urls = new Set<string>();
+	const bounds = findSection(lines, queueHeading);
+	if (!bounds) return urls;
+
+	for (let i = bounds.start; i < bounds.end; i++) {
+		const url = extractUrl(lines[i]);
+		if (url) urls.add(url);
+	}
+	return urls;
+}

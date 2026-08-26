@@ -1,11 +1,13 @@
 import { Notice, Platform, Plugin } from "obsidian";
-import { processTodaysNote } from "./processor";
+import { processDailyNotes } from "./processor";
 import { ReadingQueueSettingTab } from "./settingsTab";
+import { DEFAULT_TIMING, waitForSync } from "./syncGate";
 import { DEFAULT_SETTINGS, ReadingQueueSettings } from "./types";
 
 export default class ReadingQueuePlugin extends Plugin {
 	settings: ReadingQueueSettings = DEFAULT_SETTINGS;
 	private running = false;
+	private unloading = false;
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
@@ -23,9 +25,42 @@ export default class ReadingQueuePlugin extends Plugin {
 
 		if (!Platform.isMobile && this.settings.runOnStartupDesktop) {
 			this.app.workspace.onLayoutReady(() => {
-				void this.run(false);
+				void this.startupRun();
 			});
 		}
+	}
+
+	onunload(): void {
+		// The startup run may still be sitting in the sync gate. Tell it to stop
+		// waiting rather than waking up inside a plugin that no longer exists.
+		this.unloading = true;
+	}
+
+	/**
+	 * The automatic run. `onLayoutReady` only promises that the *local* vault is
+	 * indexed, so firing straight away means reading whatever this machine
+	 * happened to have on disk — typically without the links shared from the
+	 * phone. Wait for Sync to settle first; a run a minute late is worth far
+	 * more than a run that sees nothing.
+	 *
+	 * A manual run never waits: if you triggered it yourself, you can see the
+	 * state of the note and you want an answer now.
+	 */
+	private async startupRun(): Promise<void> {
+		if (this.settings.waitForSyncOnStartup) {
+			const gate = await waitForSync(
+				this.app,
+				this.settings.dailyNotesFolder,
+				DEFAULT_TIMING,
+				() => this.unloading,
+			);
+			if (this.settings.debug) {
+				console.log("[reading-queue] startup gate opened", gate);
+			}
+			if (this.unloading) return;
+		}
+
+		await this.run(false);
 	}
 
 	/**
@@ -40,7 +75,7 @@ export default class ReadingQueuePlugin extends Plugin {
 
 		this.running = true;
 		try {
-			const summary = await processTodaysNote(this.app, this.settings);
+			const summary = await processDailyNotes(this.app, this.settings);
 			if (manual || !summary.idle) new Notice(summary.message);
 		} catch (error) {
 			console.error("[reading-queue] run failed", error);

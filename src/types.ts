@@ -13,6 +13,18 @@ export interface ReadingQueueSettings {
 	inboxHeading: string;
 	/** Run automatically when Obsidian starts (desktop only). */
 	runOnStartupDesktop: boolean;
+	/**
+	 * Hold the automatic startup run back until Obsidian Sync has settled.
+	 * Without this the run reads whatever the local copy of the note happened
+	 * to say at launch, which is often not what another device shared.
+	 */
+	waitForSyncOnStartup: boolean;
+	/**
+	 * How many earlier daily notes to sweep as well as today's. 0 = today
+	 * only. Insurance: a link the plugin missed resurfaces the next day
+	 * instead of being lost.
+	 */
+	catchUpDays: number;
 	/** Log detail to the developer console. */
 	debug: boolean;
 }
@@ -25,6 +37,8 @@ export const DEFAULT_SETTINGS: ReadingQueueSettings = {
 	queueHeading: "Added to readme today",
 	inboxHeading: "shared from apps",
 	runOnStartupDesktop: true,
+	waitForSyncOnStartup: true,
+	catchUpDays: 1,
 	debug: false,
 };
 

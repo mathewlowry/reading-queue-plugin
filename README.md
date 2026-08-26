@@ -158,8 +158,29 @@ background, so a genuine app relaunch — the only thing that fires the startup 
 is unpredictable. Manual triggering also narrows the window in which two devices
 could edit the same daily note before sync catches up.
 
-Only *today's* note is ever scanned. A link shared on a day the plugin never runs
-stays where it is, visible but inert, until you deal with it by hand.
+### The startup run waits for Sync
+
+Obsidian finishes loading before Obsidian Sync has finished fetching. A run that
+fires the instant Obsidian is ready therefore reads whatever *this* machine had on
+disk — usually without the links shared from your phone since you last opened it —
+finds an empty inbox, and doesn't run again that day.
+
+So the startup run holds back until either Sync reports itself settled or the daily
+notes folder stops being written to, whichever comes first, and starts anyway after
+two minutes. In practice that is a short delay before the first run of the day and
+no difference at all afterwards. Manual runs never wait: you triggered it, you can
+see the note, you want an answer now.
+
+Turn it off with **Wait for Sync before the startup run** if you don't use Sync.
+
+### It looks back a day
+
+By default the run also sweeps yesterday's note, so a link missed for any reason —
+a machine that wasn't opened, a sync that arrived late — resurfaces on the next run
+rather than sitting inert forever. Items found in an earlier note get their task
+written into that same note; the due date is tomorrow either way, so they surface in
+the queue at the right time regardless. Set **Also check earlier days** to 0 for the
+old today-only behaviour, or higher to reach further back.
 
 ---
 
@@ -170,6 +191,8 @@ stays where it is, visible but inert, until you deal with it by hand.
 | Anthropic API key | *(empty)* | Stored in `data.json` **inside the vault**, in plain text |
 | Model | `claude-haiku-4-5` | Sonnet 5 / Opus 5 also selectable — better judgement, higher cost |
 | Run automatically on startup | on | Desktop only; mobile is always manual |
+| Wait for Sync before the startup run | on | Delays the first run of the day by up to two minutes so it sees what other devices shared |
+| Also check earlier days | `1` | How many previous daily notes to sweep as well as today's; 0 = today only |
 | Daily notes folder | `DWNP/daily notes` | Where the `YYYY-MM-DD.md` notes live |
 | Project tags file | `projects/project tags.md` | Any `#tag` in this file becomes selectable |
 | Inbox heading | `shared from apps` | Must be the **last** section of the note |
@@ -186,16 +209,24 @@ stays where it is, visible but inert, until you deal with it by hand.
 - **Unreachable page**: the raw URL becomes the title and it still gets a task.
 - **Tagging fails** (no API key, network down, API error): the task is created with
   `#tagme` so it surfaces for manual review rather than silently arriving bare.
-- **Nothing fits**: no project tags is a legitimate answer — the task gets `#readme`
-  alone, not `#tagme`. `#tagme` means *something broke*, not *nothing matched*.
+- **Nothing fits**: an item that ends up with no project tag gets `#tagme`, whether
+  that's because tagging failed or because nothing genuinely matched. Both need your
+  eye, so both are flagged the same way.
 - **Same URL twice in one day**: one task, both lines removed.
+- **A task for this URL already exists**: it is skipped, not written again — checked
+  once before tagging, to save the fetch and the API call, and again at the moment of
+  writing, against the note's current contents. The second check is what makes it a
+  guarantee rather than a hope: it sees tasks that arrived from another device while
+  this run was still fetching pages.
 - **Trailing punctuation** is stripped from bare URLs, since a link at the end of a
   sentence is far more common than a URL genuinely ending in `.` or `)`.
 - **Edits made while it runs** are preserved — the note is re-read at write time and
   the changes re-derived, rather than overwriting whatever was there when it started.
 
-Known trade-off: the created task *is* the only record that a URL was processed.
-A URL shared again on a later day produces a second task.
+Known trade-off: the created task *is* the only record that a URL was processed, and
+the duplicate check looks at one note at a time. A URL shared again on a later day
+therefore still produces a second task, in that later day's note. What can no longer
+happen is the same note carrying the same link twice.
 
 ---
 
