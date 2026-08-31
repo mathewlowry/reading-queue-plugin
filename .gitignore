@@ -1,3 +1,6 @@
 node_modules/
 main.js
 *.js.map
+
+# ...but the archived builds are the point of archive/ - keep them
+!archive/**/main.js
