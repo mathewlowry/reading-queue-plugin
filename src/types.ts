@@ -25,6 +25,21 @@ export interface ReadingQueueSettings {
 	 * instead of being lost.
 	 */
 	catchUpDays: number;
+	/**
+	 * Write a note per resource into `notesFolder`, and point the task at it.
+	 * Off returns the plugin to its v1 behaviour — task links straight to the
+	 * URL, nothing else is written — which is the quickest way back if this
+	 * turns out worse.
+	 */
+	createNotes: boolean;
+	/** Vault-relative folder the resource notes are written to. */
+	notesFolder: string;
+	/**
+	 * Vault-relative template for those notes. Missing or unreadable falls back
+	 * to a built-in default, so a mistyped path degrades rather than losing the
+	 * clip.
+	 */
+	noteTemplatePath: string;
 	/** Log detail to the developer console. */
 	debug: boolean;
 }
@@ -39,6 +54,9 @@ export const DEFAULT_SETTINGS: ReadingQueueSettings = {
 	runOnStartupDesktop: true,
 	waitForSyncOnStartup: true,
 	catchUpDays: 1,
+	createNotes: true,
+	notesFolder: "reading queue",
+	noteTemplatePath: "templates/reading queue item.md",
 	debug: false,
 };
 
@@ -78,6 +96,21 @@ export interface FetchedPage {
 	/** Body text excerpt, empty when nothing usable could be extracted. */
 	content: string;
 	/**
+	 * The whole article as markdown, for the resource note. Empty when
+	 * extraction found nothing worth keeping.
+	 *
+	 * Separate from `content` on purpose: `content` is a short excerpt sized
+	 * for an API call, this is the full text sized for reading. One is not a
+	 * truncation of the other — they have different jobs and different costs.
+	 */
+	markdown: string;
+	/** Byline, when the page declares one. */
+	author: string;
+	/** Publication date as the page states it — not normalised. */
+	published: string;
+	/** Site name, e.g. "The Guardian". Empty when absent. */
+	siteName: string;
+	/**
 	 * True when the page loaded but yielded almost no text — a client-rendered
 	 * app whose content arrives via JavaScript we don't run. The tagger is told
 	 * this explicitly, rather than being handed near-empty content and left to
@@ -109,4 +142,11 @@ export interface ProcessedItem {
 	tagged: boolean;
 	/** Drives the #low marker on borderline tags. */
 	confidence: Confidence;
+	/**
+	 * Vault path of the resource note, without the .md extension. Null when
+	 * note creation is switched off or the write failed — the task still gets
+	 * built, pointing at the URL alone, so a failure here costs the clip and
+	 * nothing else.
+	 */
+	notePath: string | null;
 }

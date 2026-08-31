@@ -20,6 +20,19 @@
  *   inbox line was meant to prevent that, and does — but only on the machine
  *   that did the deleting. Reading the queue back and refusing a URL already in
  *   it doesn't depend on timing, on Sync, or on how many devices are involved.
+ *
+ * Since the task links to a resource note rather than to the web, that second
+ * guard is answered from two places rather than one:
+ *
+ * 1. **The notes folder** — every resource note carries its `url` in
+ *    frontmatter, so the folder knows every link ever processed, on any day, on
+ *    any machine. This is the real guard now, and it is stronger than what it
+ *    replaces: the queue-section check could only ever see the note it was
+ *    reading, so a link shared again a week later was reprocessed.
+ * 2. **The queue section**, exactly as before. Kept deliberately: the task line
+ *    still carries the source URL, so the old check still works, and it is the
+ *    one performed *inside* `vault.process` against the note's contents at the
+ *    instant of writing. The folder index is a snapshot; this one is atomic.
  */
 
 import { App, TFile, moment } from "obsidian";
@@ -28,6 +41,7 @@ import { extractUrl, queuedUrls, scanInbox, uniqueUrls } from "./scanner";
 import { fetchPage } from "./fetcher";
 import { loadProjectTags, suggestTags } from "./tagger";
 import { buildTaskLine, isBorderline, needsManualTags } from "./taskCreator";
+import { createResourceNote, indexNotesByUrl } from "./noteCreator";
 import { ProcessedItem, ProjectTag, ReadingQueueSettings } from "./types";
 
 export interface RunSummary {
@@ -80,6 +94,13 @@ export async function processDailyNotes(
 		return cachedTags;
 	};
 
+	// One snapshot of the resource-note folder for the whole run. It is the
+	// same for every day swept, and it is also carried forward as notes are
+	// written, so a URL shared on two different days is processed once.
+	const knownUrls = settings.createNotes
+		? indexNotesByUrl(app, settings.notesFolder)
+		: new Map<string, string>();
+
 	const todayPath = `${folder}/${today}.md`;
 	let todayStatus: NoteStatus | "missing" = "missing";
 	const results: NoteResult[] = [];
@@ -92,7 +113,15 @@ export async function processDailyNotes(
 		// a machine that was never opened. Only today's absence is worth saying.
 		if (!(file instanceof TFile)) continue;
 
-		const result = await processNote(app, settings, file, date, dueDate, projectTags);
+		const result = await processNote(
+			app,
+			settings,
+			file,
+			date,
+			dueDate,
+			projectTags,
+			knownUrls,
+		);
 		if (offset === 0) todayStatus = result.status;
 		results.push(result);
 	}
@@ -141,6 +170,7 @@ async function processNote(
 	date: string,
 	dueDate: string,
 	projectTags: () => Promise<ProjectTag[]>,
+	knownUrls: Map<string, string>,
 ): Promise<NoteResult> {
 	const lines = (await app.vault.read(file)).split("\n");
 	const { bounds, links } = scanInbox(lines, settings.inboxHeading);
@@ -154,7 +184,9 @@ async function processNote(
 	// re-processed link costs neither a fetch nor an API call — which was half
 	// the reason the duplicates were worth fixing at all.
 	const alreadyQueued = queuedUrls(lines, settings.queueHeading);
-	const candidates = found.filter((url) => !alreadyQueued.has(url));
+	const candidates = found.filter(
+		(url) => !alreadyQueued.has(url) && !knownUrls.has(url),
+	);
 
 	const tags = candidates.length > 0 ? await projectTags() : [];
 
@@ -169,6 +201,23 @@ async function processNote(
 			shell: page.shell,
 		});
 
+		const item: ProcessedItem = {
+			url,
+			title: page.title,
+			tags: result.tags,
+			tagged: result.ok,
+			confidence: result.confidence,
+			notePath: null,
+		};
+
+		// The note is written before the task, so the task can link to it. If
+		// it fails, `notePath` stays null and the task falls back to linking
+		// the URL directly — a lost clip, not a lost item.
+		if (settings.createNotes) {
+			item.notePath = await createResourceNote(app, settings, item, page, date);
+			if (item.notePath) knownUrls.set(url, `${item.notePath}.md`);
+		}
+
 		if (settings.debug) {
 			console.log(`[reading-queue] ${url}`, {
 				note: date,
@@ -177,6 +226,8 @@ async function processNote(
 				title: page.title,
 				description: page.description,
 				excerptChars: page.content.length,
+				clippedChars: page.markdown.length,
+				notePath: item.notePath,
 				tags: result.tags,
 				confidence: result.confidence,
 				reasoning: result.reasoning,
@@ -184,13 +235,7 @@ async function processNote(
 			});
 		}
 
-		items.push({
-			url,
-			title: page.title,
-			tags: result.tags,
-			tagged: result.ok,
-			confidence: result.confidence,
-		});
+		items.push(item);
 	}
 
 	// Every URL found leaves the inbox, including the ones already queued —

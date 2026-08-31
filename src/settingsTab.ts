@@ -88,6 +88,49 @@ export class ReadingQueueSettingTab extends PluginSettingTab {
 					}),
 			);
 
+		new Setting(containerEl).setName("Resource notes").setHeading();
+
+		new Setting(containerEl)
+			.setName("Create a note per resource")
+			.setDesc(
+				"Clip each page into its own note and point the task at that note instead of straight " +
+					"at the web. Switch off to go back to plain link-only tasks; notes already written " +
+					"are left alone.",
+			)
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.createNotes).onChange(async (value) => {
+					this.plugin.settings.createNotes = value;
+					await this.plugin.saveSettings();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Resource notes folder")
+			.setDesc(
+				"Where those notes are written. This folder is also how the plugin knows which links " +
+					"it has already handled, so moving notes out of it means they can be processed again.",
+			)
+			.addText((text) =>
+				text.setValue(this.plugin.settings.notesFolder).onChange(async (value) => {
+					this.plugin.settings.notesFolder = value.replace(/\/+$/, "").trim();
+					await this.plugin.saveSettings();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Resource note template")
+			.setDesc(
+				"Plain markdown with {{title}}, {{url}}, {{tags}}, {{author}}, {{published}}, {{site}}, " +
+					"{{description}}, {{date}} and {{content}} placeholders. Not a Templater template. " +
+					"Leave blank, or point it at nothing, to use the built-in default.",
+			)
+			.addText((text) =>
+				text.setValue(this.plugin.settings.noteTemplatePath).onChange(async (value) => {
+					this.plugin.settings.noteTemplatePath = value.trim();
+					await this.plugin.saveSettings();
+				}),
+			);
+
 		new Setting(containerEl).setName("Paths").setHeading();
 
 		new Setting(containerEl)

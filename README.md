@@ -1,8 +1,9 @@
 # Reading Queue Processor
 
 An Obsidian plugin. It takes the raw URLs that pile up under `## shared from apps`
-in today's daily note, asks Claude which of *your* project tags apply to each one,
-and rewrites them as reading-queue tasks under `## Added to readme today`.
+in today's daily note, clips each page into a note of its own, asks Claude which of
+*your* project tags apply, and writes a reading-queue task under
+`## Added to readme today` pointing at that note.
 
 A processed URL's original line is deleted, so the inbox section empties as it goes
 and nothing is ever processed twice.
@@ -20,13 +21,34 @@ and nothing is ever processed twice.
 
 ```markdown
 ## Added to readme today
-- [ ] [Words Matter. Damnit.](https://medium.com/whither-news/words-matter-damnit-fc883733a729) #readme #atprotocol/myhub 📅 2026-08-18
+- [ ] [[reading queue/2026-08-18 Words Matter. Damnit.|Words Matter. Damnit.]] ([source](https://medium.com/whither-news/words-matter-damnit-fc883733a729)) #readme #atprotocol/myhub 📅 2026-08-18
 
 ## shared from apps
 ```
 
+…plus a new note, `reading queue/2026-08-18 Words Matter. Damnit..md`, holding the
+article as markdown under frontmatter recording its title, URL, tags and author.
+
+Reading something therefore starts in the vault, with the text already there, rather
+than in a browser tab — and an assistant pointed at that folder can work through the
+queue without fetching anything. The original URL stays on the task line as a second,
+smaller link: for citing the source, and for when the clip comes out thin.
+
 Every item carries `#readme`, so a single vault-wide search or Dataview query gives
 you the whole queue regardless of which day's note it landed in.
+
+### How the clipping works, and where it doesn't
+
+Extraction uses [Defuddle](https://github.com/kepano/defuddle), the library behind
+Obsidian's own Web Clipper. The Clipper itself is a browser extension and cannot be
+driven from inside Obsidian; its engine can, and that is what this uses.
+
+One real limit follows from that. The Clipper works on a page the browser has already
+rendered; this plugin fetches the HTML as the server sends it, before any JavaScript
+runs. For an article that is the same document. For a client-rendered app — a Bluesky
+post, say — there is nothing in the HTML to clip, and the note is written with a
+callout saying so rather than pretending the page was empty. The task is created
+either way.
 
 ---
 
@@ -86,6 +108,16 @@ adjustable in settings, but *something* has to fill each role:
 
 - **A daily notes folder** with notes named `YYYY-MM-DD.md`. Only *today's* note is
   ever read.
+- **A folder for the resource notes** — `reading queue` by default. Created for you
+  on the first run. Treat it as the plugin's record of what it has processed: a note
+  moved out of it can be clipped and queued all over again.
+- **A note template** — `templates/reading queue item.md` by default. Plain markdown
+  with `{{title}}`, `{{url}}`, `{{tags}}`, `{{author}}`, `{{published}}`, `{{site}}`,
+  `{{description}}`, `{{date}}` and `{{content}}` substituted in. This is **not** a
+  Templater template: Templater only runs when Obsidian inserts a template, and a
+  plugin writing a file directly never goes through it. If the file is missing, a
+  built-in default is used instead, so a typo in the path costs formatting, not the
+  clip.
 - **Two H2 headings in every daily note**, in this order, as the last two sections:
 
   ```markdown
@@ -193,6 +225,9 @@ old today-only behaviour, or higher to reach further back.
 | Run automatically on startup | on | Desktop only; mobile is always manual |
 | Wait for Sync before the startup run | on | Delays the first run of the day by up to two minutes so it sees what other devices shared |
 | Also check earlier days | `1` | How many previous daily notes to sweep as well as today's; 0 = today only |
+| Create a note per resource | on | Off returns to plain link-only tasks; notes already written are left alone |
+| Resource notes folder | `reading queue` | Also how the plugin knows which links it has already handled |
+| Resource note template | `templates/reading queue item.md` | Plain markdown with `{{placeholders}}` — **not** a Templater template. Missing falls back to a built-in default |
 | Daily notes folder | `DWNP/daily notes` | Where the `YYYY-MM-DD.md` notes live |
 | Project tags file | `projects/project tags.md` | Any `#tag` in this file becomes selectable |
 | Inbox heading | `shared from apps` | Must be the **last** section of the note |
@@ -255,16 +290,22 @@ src/
   processor.ts    the pipeline, and the note-rewriting logic
   scanner.ts      finding URLs in the inbox section
   sections.ts     locating and editing the two H2 sections
-  fetcher.ts      fetching a page's title and text
+  fetcher.ts      fetching a page and clipping it to markdown
   tagger.ts       the Claude API call
+  noteCreator.ts  writing the resource note, and the duplicate index
   taskCreator.ts  building the task line
   settingsTab.ts  the settings pane
   types.ts        settings and shared shapes
 ```
 
-Everything goes through Obsidian's `requestUrl` rather than `node-fetch` or the
+Network calls go through Obsidian's `requestUrl` rather than `node-fetch` or the
 Anthropic SDK: those are Node-only and would stop the plugin working on a phone.
-There are no runtime dependencies at all — `main.js` is the entire plugin.
+
+There is exactly one runtime dependency, [Defuddle](https://github.com/kepano/defuddle),
+and it is bundled into `main.js` — still nothing to install. The browser build is
+imported deliberately (`defuddle/full`); the Node build needs a DOM library and would
+force `isDesktopOnly: true`. Clipping takes `main.js` from about 19 KB to about 780 KB,
+which matters only in that the vault syncs it to your phone.
 
 The source folder deliberately sits **outside** the vault: `node_modules` holds
 thousands of files and would bloat Obsidian's index. `scripts/install.mjs` is the

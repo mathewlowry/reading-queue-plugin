@@ -1,17 +1,32 @@
 /**
- * Fetching a shared URL for its title, summary, and a text excerpt.
+ * Fetching a shared URL for its title, summary, a text excerpt, and the whole
+ * article as markdown.
  *
  * Uses Obsidian's `requestUrl` rather than `fetch` or `node-fetch`: it works on
  * mobile as well as desktop, and it isn't subject to browser CORS rules.
  *
- * What the tagger gets is only as good as what comes out of here, so this does
- * three things beyond stripping tags: it lifts the page's own summary from the
- * meta tags, it removes navigation furniture before taking the excerpt (so the
- * excerpt is article text rather than menus and cookie banners), and it flags
- * pages that turn out to be empty JavaScript shells.
+ * Extraction is Defuddle — the library Obsidian's own Web Clipper uses, split
+ * out by its author to run anywhere. The Clipper itself is a browser extension
+ * and cannot be driven from inside Obsidian, but its engine can, and that is
+ * what this does. The browser bundle is imported deliberately: the Node build
+ * needs a DOM library and would force `isDesktopOnly: true`, which would cost
+ * the phone.
+ *
+ * **The one thing Defuddle cannot do here.** The Clipper runs against a page
+ * the browser has already rendered; we hand Defuddle the HTML as the server
+ * sent it, before any JavaScript has run. For an article that is the same
+ * document. For a client-rendered app — a Bluesky post, say — it is the
+ * difference between the text and nothing at all. Those pages are flagged as
+ * shells, exactly as before, and their notes carry a callout saying so rather
+ * than pretending the resource was empty.
+ *
+ * The pre-Defuddle regex extraction is kept below as a fallback. It is cruder,
+ * but it is proven, it costs nothing when unused, and it means a Defuddle
+ * failure degrades the clip instead of losing the item.
  */
 
 import { requestUrl } from "obsidian";
+import Defuddle from "defuddle/full";
 import { FetchedPage } from "./types";
 
 const MAX_CONTENT_CHARS = 2000;
@@ -33,6 +48,21 @@ const FURNITURE_TAGS = ["nav", "header", "footer", "aside", "form"];
 const FURNITURE_HINT =
 	/(^|[\s"'_-])(nav|menu|sidebar|cookie|consent|banner|footer|header|subscribe|newsletter|share|social|comment|related|promo|advert)/i;
 
+/** What a failed fetch looks like. Every field empty, `ok` false. */
+function failed(url: string): FetchedPage {
+	return {
+		title: url,
+		description: "",
+		content: "",
+		markdown: "",
+		author: "",
+		published: "",
+		siteName: "",
+		shell: false,
+		ok: false,
+	};
+}
+
 /**
  * Fetch a page. Never throws: on any failure it returns the raw URL as the
  * title and empty content, so the item still becomes a task.
@@ -46,23 +76,82 @@ export async function fetchPage(url: string): Promise<FetchedPage> {
 			headers: { "User-Agent": USER_AGENT },
 		});
 
-		if (response.status >= 400 || !response.text) {
-			return { title: url, description: "", content: "", shell: false, ok: false };
-		}
+		if (response.status >= 400 || !response.text) return failed(url);
 
 		const html = response.text;
-		const content = extractText(html);
+		const clipped = clip(html, url);
+
+		// The excerpt the tagger sees comes from the cleaned markdown when
+		// there is any: same size as before, but article prose rather than
+		// de-tagged HTML. Deliberately still capped at MAX_CONTENT_CHARS —
+		// better input at the same cost, rather than a quietly bigger bill.
+		const content = clipped
+			? excerptFrom(clipped.markdown)
+			: extractText(html);
 
 		return {
-			title: extractTitle(html) ?? url,
-			description: extractDescription(html) ?? "",
+			title: clipped?.title || extractTitle(html) || url,
+			description: clipped?.description || extractDescription(html) || "",
 			content,
+			markdown: clipped?.markdown ?? "",
+			author: clipped?.author ?? "",
+			published: clipped?.published ?? "",
+			siteName: clipped?.siteName ?? "",
 			shell: content.length < SHELL_THRESHOLD_CHARS,
 			ok: true,
 		};
 	} catch {
-		return { title: url, description: "", content: "", shell: false, ok: false };
+		return failed(url);
 	}
+}
+
+interface Clipped {
+	title: string;
+	description: string;
+	markdown: string;
+	author: string;
+	published: string;
+	siteName: string;
+}
+
+/**
+ * Run Defuddle over the fetched HTML. Returns null — rather than throwing —
+ * whenever anything at all goes wrong, so the caller falls back to the regex
+ * path instead of losing the item.
+ *
+ * `DOMParser` is used rather than a Node DOM library because it exists in both
+ * places Obsidian runs: the desktop app's renderer and the mobile webview.
+ */
+function clip(html: string, url: string): Clipped | null {
+	try {
+		if (typeof DOMParser === "undefined") return null;
+
+		const doc = new DOMParser().parseFromString(html, "text/html");
+		const result = new Defuddle(doc, { url, markdown: true }).parse();
+		const markdown = (result.contentMarkdown || result.content || "").trim();
+		if (!markdown) return null;
+
+		return {
+			title: clean(result.title),
+			description: truncate(clean(result.description), MAX_DESCRIPTION_CHARS),
+			markdown,
+			author: clean(result.author),
+			published: clean(result.published),
+			siteName: clean(result.site),
+		};
+	} catch {
+		return null;
+	}
+}
+
+/** Defuddle's metadata fields are typed as strings but can arrive undefined. */
+function clean(value: string | undefined | null): string {
+	return (value ?? "").replace(/\s+/g, " ").trim();
+}
+
+/** The slice of the article the tagger is shown. */
+function excerptFrom(markdown: string): string {
+	return markdown.replace(/\s+/g, " ").trim().slice(0, MAX_CONTENT_CHARS);
 }
 
 /** Prefer the og:title meta tag, then <title>, then the first <h1>. */
