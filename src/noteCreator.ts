@@ -59,15 +59,15 @@ const QUOTED_FIELDS = ["title", "author", "published", "site"];
  */
 const DEFAULT_TEMPLATE = [
 	"---",
-	"resource_type: like",
-	"curated: true",
+	"type: like",
+	"source: curated",
 	'title: "{{title}}"',
-	"url: {{url}}",
+	"target_url: {{url}}",
 	"tags: {{tags}}",
 	"visibility: private",
 	"priority:",
 	'author: "{{author}}"',
-	'published: "{{published}}"',
+	'source_published: "{{published}}"',
 	'site: "{{site}}"',
 	"clipped: {{date}}",
 	"---",
@@ -111,7 +111,11 @@ export function indexNotesByUrl(app: App, folder: string): Map<string, string> {
 	for (const file of app.vault.getMarkdownFiles()) {
 		if (!file.path.startsWith(prefix)) continue;
 
-		const url = app.metadataCache.getFileCache(file)?.frontmatter?.url;
+		// `target_url` since the 2026-09-03 rename. `url` is the key every note
+		// clipped before then still carries, so the fallback is what keeps dedup
+		// working against the back catalogue — without it, every old link looks new.
+		const fm = app.metadataCache.getFileCache(file)?.frontmatter;
+		const url = fm?.target_url ?? fm?.url;
 		if (typeof url === "string" && url.length > 0 && !index.has(url)) {
 			index.set(url, file.path);
 		}
