@@ -14,6 +14,16 @@ export class ReadingQueueSettingTab extends PluginSettingTab {
 		const { containerEl } = this;
 		containerEl.empty();
 
+		// The version this device is actually running, taken from the loaded
+		// manifest rather than any file on disk. Plugin code arrives by sync as
+		// well as by install, and Obsidian shows no build date anywhere on
+		// mobile, so the plugin has to be able to answer "which build is this?"
+		// itself.
+		containerEl.createEl("p", {
+			text: `Reading Queue Processor v${this.plugin.manifest.version}`,
+			cls: "setting-item-description",
+		});
+
 		new Setting(containerEl)
 			.setName("Anthropic API key")
 			.setDesc(
