@@ -1,9 +1,9 @@
 {
-  "id": "reading-queue-processor",
-  "name": "Reading Queue Processor",
-  "version": "0.2.0",
-  "minAppVersion": "1.5.0",
-  "description": "Clips URLs shared into today's daily note into tagged #readme reading-queue notes and tasks.",
-  "author": "Mathew Lowry",
-  "isDesktopOnly": false
+	"id": "reading-queue-processor",
+	"name": "Reading Queue Processor",
+	"version": "0.3.0",
+	"minAppVersion": "1.5.0",
+	"description": "Clips URLs shared into today's daily note into tagged #readme reading-queue notes and tasks.",
+	"author": "Mathew Lowry",
+	"isDesktopOnly": false
 }

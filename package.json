@@ -1,26 +1,26 @@
 {
-  "name": "reading-queue-processor",
-  "version": "0.2.0",
-  "description": "Obsidian plugin: turns shared URLs in today's daily note into tagged reading-queue tasks.",
-  "main": "main.js",
-  "type": "module",
-  "scripts": {
-    "dev": "node esbuild.config.mjs",
-    "build": "tsc --noEmit --skipLibCheck && node esbuild.config.mjs production",
-    "install-plugin": "node scripts/install.mjs",
-    "release": "npm run build && npm run install-plugin"
-  },
-  "author": "Mathew Lowry",
-  "license": "MIT",
-  "devDependencies": {
-    "@types/node": "^22.10.0",
-    "builtin-modules": "^4.0.0",
-    "esbuild": "^0.24.0",
-    "obsidian": "^1.7.2",
-    "tslib": "^2.8.1",
-    "typescript": "^5.7.2"
-  },
-  "dependencies": {
-    "defuddle": "^0.19.3"
-  }
+	"name": "reading-queue-processor",
+	"version": "0.3.0",
+	"description": "Obsidian plugin: turns shared URLs in today's daily note into tagged reading-queue tasks.",
+	"main": "main.js",
+	"type": "module",
+	"scripts": {
+		"dev": "node esbuild.config.mjs",
+		"build": "tsc --noEmit --skipLibCheck && node esbuild.config.mjs production",
+		"install-plugin": "node scripts/install.mjs",
+		"release": "npm run build && npm run install-plugin"
+	},
+	"author": "Mathew Lowry",
+	"license": "MIT",
+	"devDependencies": {
+		"@types/node": "^22.10.0",
+		"builtin-modules": "^4.0.0",
+		"esbuild": "^0.24.0",
+		"obsidian": "^1.7.2",
+		"tslib": "^2.8.1",
+		"typescript": "^5.7.2"
+	},
+	"dependencies": {
+		"defuddle": "^0.19.3"
+	}
 }
