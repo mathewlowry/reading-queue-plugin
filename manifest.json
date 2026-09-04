@@ -1,7 +1,7 @@
 {
 	"id": "reading-queue-processor",
 	"name": "Reading Queue Processor",
-	"version": "0.4.0",
+	"version": "0.4.1",
 	"minAppVersion": "1.5.0",
 	"description": "Clips URLs shared into today's daily note into tagged #readme reading-queue notes and tasks.",
 	"author": "Mathew Lowry",

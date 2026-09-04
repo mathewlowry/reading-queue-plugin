@@ -474,6 +474,14 @@ function basenameTitle(path: string): string {
  * the note as it was before any of this ran; a second pass writing over it with
  * a half-migrated version would quietly destroy the only thing protecting the
  * originals.
+ *
+ * **Saved as `.md.bak`, not `.md`, and that is not cosmetic.** The first version
+ * of this wrote plain `.md` copies, and every backed-up daily note went straight
+ * into Obsidian's markdown index — so the Tasks queries in `reading queue.md`
+ * and in every daily note found each migrated task twice: once in its real note
+ * and once in the backup. A file inside the vault is a file the whole vault can
+ * see. The extension is what keeps a copy out of the index while leaving it
+ * readable, syncable, and one rename away from being a note again.
  */
 async function backupNote(
 	app: App,
@@ -485,7 +493,7 @@ async function backupNote(
 	);
 	await ensureFolder(app, folder);
 
-	const target = normalizePath(`${folder}/${file.name}`);
+	const target = normalizePath(`${folder}/${file.name}.bak`);
 	if (app.vault.getAbstractFileByPath(target)) return;
 
 	await app.vault.create(target, await app.vault.read(file));
