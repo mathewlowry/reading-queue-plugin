@@ -20,7 +20,7 @@ export class ReadingQueueSettingTab extends PluginSettingTab {
 		// mobile, so the plugin has to be able to answer "which build is this?"
 		// itself.
 		containerEl.createEl("p", {
-			text: `Reading Queue Processor v${this.plugin.manifest.version}`,
+			text: `Reading Queue Processor v${this.plugin.manifest.version} · built ${__BUILD_STAMP__}`,
 			cls: "setting-item-description",
 		});
 
