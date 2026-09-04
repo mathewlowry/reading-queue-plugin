@@ -248,6 +248,10 @@ old today-only behaviour, or higher to reach further back.
 - **Non-URL text** in the inbox — the italic description line, a quote you pasted
   above a link — is never touched, and never deleted.
 - **Unreachable page**: the raw URL becomes the title and it still gets a task.
+- **The lead image** is recorded as `coverImage` when the page declares one
+  (`og:image`, then `twitter:image`), resolved to an absolute URL. It is the
+  address, not a downloaded copy — the picture belongs to whoever published it,
+  the same as the text.
 - **A link with no title**: a bare URL pasted straight into a note has no label to
   use, so the title comes from the page. If the page will not give one either, the
   note is named after the host.

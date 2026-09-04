@@ -58,6 +58,7 @@ function failed(url: string): FetchedPage {
 		author: "",
 		published: "",
 		siteName: "",
+		image: "",
 		shell: false,
 		ok: false,
 	};
@@ -97,6 +98,7 @@ export async function fetchPage(url: string): Promise<FetchedPage> {
 			author: clipped?.author ?? "",
 			published: clipped?.published ?? "",
 			siteName: clipped?.siteName ?? "",
+			image: extractImage(html, url),
 			shell: content.length < SHELL_THRESHOLD_CHARS,
 			ok: true,
 		};
@@ -190,6 +192,33 @@ export function extractDescription(html: string): string | null {
 		if (value) return truncate(value, MAX_DESCRIPTION_CHARS);
 	}
 	return null;
+}
+
+/**
+ * The page's lead image, as an absolute URL.
+ *
+ * `og:image` is what a page declares for exactly this purpose, so it is a far
+ * better answer than the first `<img>` in the markup — which on most pages is a
+ * logo. Resolved against the page URL because a relative `og:image` is legal and
+ * a relative address is useless once it has left the page it came from.
+ */
+export function extractImage(html: string, pageUrl: string): string {
+	const candidates = [
+		metaContent(html, "property", "og:image"),
+		metaContent(html, "name", "twitter:image"),
+		metaContent(html, "property", "og:image:url"),
+	];
+
+	for (const value of candidates) {
+		if (!value) continue;
+		try {
+			return new URL(value, pageUrl).toString();
+		} catch {
+			continue;
+		}
+	}
+
+	return "";
 }
 
 /**

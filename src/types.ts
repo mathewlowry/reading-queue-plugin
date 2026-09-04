@@ -111,6 +111,15 @@ export interface FetchedPage {
 	/** Site name, e.g. "The Guardian". Empty when absent. */
 	siteName: string;
 	/**
+	 * The page's own lead image, as an absolute URL. Empty when it declares none.
+	 *
+	 * A URL, not a downloaded copy: the resource belongs to someone else, and
+	 * pulling their image into the vault raises the same question their text
+	 * does. Whether a hub item should ever hold a local copy is still open; the
+	 * address costs nothing and is what the field needs either way.
+	 */
+	image: string;
+	/**
 	 * True when the page loaded but yielded almost no text — a client-rendered
 	 * app whose content arrives via JavaScript we don't run. The tagger is told
 	 * this explicitly, rather than being handed near-empty content and left to
