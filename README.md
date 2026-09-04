@@ -46,9 +46,15 @@ driven from inside Obsidian; its engine can, and that is what this uses.
 One real limit follows from that. The Clipper works on a page the browser has already
 rendered; this plugin fetches the HTML as the server sends it, before any JavaScript
 runs. For an article that is the same document. For a client-rendered app — a Bluesky
-post, say — there is nothing in the HTML to clip, and the note is written with a
-callout saying so rather than pretending the page was empty. The task is created
-either way.
+post, say — there is nothing in the HTML to clip.
+
+What happens then depends on whether the page said anything about itself. A social
+post usually does: its meta description *is* the post, in full. Those notes get that
+text and a short note saying it is the whole thing, because printing a warning that
+nothing could be clipped directly underneath the clipped text is simply wrong. A page
+that yields neither body nor description gets the warning it deserves. The task is
+created either way, and either note is a perfectly good hub item — the frontmatter is
+complete and the original link is there.
 
 ---
 
@@ -242,6 +248,13 @@ old today-only behaviour, or higher to reach further back.
 - **Non-URL text** in the inbox — the italic description line, a quote you pasted
   above a link — is never touched, and never deleted.
 - **Unreachable page**: the raw URL becomes the title and it still gets a task.
+- **A link with no title**: a bare URL pasted straight into a note has no label to
+  use, so the title comes from the page. If the page will not give one either, the
+  note is named after the host.
+- **A title that is not a title**: a LinkedIn post reports its entire text as its
+  title — several lines of it, truncated with an ellipsis, with the author's name
+  after a pipe. Titles are collapsed to one line, stripped of a trailing
+  ` | Site Name`, and cut at a word boundary before they become filenames.
 - **Tagging fails** (no API key, network down, API error): the task is created with
   `#tagme` so it surfaces for manual review rather than silently arriving bare.
 - **Nothing fits**: an item that ends up with no project tag gets `#tagme`, whether
@@ -262,6 +275,70 @@ Known trade-off: the created task *is* the only record that a URL was processed,
 the duplicate check looks at one note at a time. A URL shared again on a later day
 therefore still produces a second task, in that later day's note. What can no longer
 happen is the same note carrying the same link twice.
+
+---
+
+## Converting an older queue
+
+If you used an earlier version of this plugin, your queue is full of tasks that link
+straight out to the web, with no note behind them:
+
+```markdown
+- [ ] [Taking control of your atproto account](https://jola.dev/posts/...) #readme #atprotocol/myhub 📅 2026-08-18
+```
+
+Four commands convert those in place. **Run them in order, and look at the report each
+one writes into the resource notes folder before running the next.**
+
+| Command palette | What it does | What it changes |
+|---|---|---|
+| **Migrate v1 items: 0. preview** | Lists every line it would convert | Nothing. No network, no writes |
+| **Migrate v1 items: 1. create resource notes** | Fetches and clips each URL into a note | Adds files only — your daily notes are untouched |
+| **Migrate v1 items: 2. rewrite task lines** | Points each task at its new note | Rewrites the links, after backing up every note it touches |
+| **Migrate v1 items: 3. re-tag #tagme notes** | Re-judges items that never got a project tag | Updates the note and its task line |
+
+**Everything except the link is preserved**: the checkbox and its `✅` date, every tag
+including ones you added by hand, the `📅` due date, the indentation, and the order.
+Only the link portion of the line is replaced.
+
+**Nothing calls the API except step 3.** The tags on those lines were decided when the
+items were created; the conversion reuses them exactly rather than second-guessing
+them, so steps 1 and 2 are free and cannot disagree with a judgement you already made.
+
+**Notes are dated by the day the item entered the queue**, not the day you run the
+conversion, so the folder stays in reading order.
+
+**Safe to re-run.** A converted line contains a wikilink, and lines with wikilinks are
+never matched — so a second run finds nothing to do rather than doing it twice.
+
+### What it will and will not look at
+
+Only files named `YYYY-MM-DD.md` inside the daily notes folder, and every line in
+them. That boundary matters more than it sounds: a scan for "any task line tagged
+`#readme`" would also rewrite worked examples inside your own documentation, and any
+task line you pasted somewhere as a record rather than as a live item.
+
+### The backups
+
+Step 2 copies each daily note to `<resource notes folder>/_migration-backup/` before
+changing it, as `2026-08-18.md.bak`.
+
+**The `.bak` extension is deliberate.** A backup saved as `.md` is a markdown file
+inside your vault, which means Tasks, Dataview, Bases and search all index it — and
+every task you just converted appears twice, once in its real note and once in its
+backup. Non-markdown files are not indexed. The copies stay readable, they sync, and
+they are one rename away from being notes again.
+
+An existing backup is never overwritten, so re-running step 2 cannot replace your
+pre-conversion copy with a half-converted one.
+
+Delete the folder when you are satisfied with the result.
+
+### Before you run step 2
+
+Close Obsidian on your other devices. Step 2 changes every daily note holding an old
+item, all at once; two devices editing the same notes while sync catches up is how
+duplicates get made.
 
 ---
 
