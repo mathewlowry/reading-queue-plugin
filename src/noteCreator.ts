@@ -84,13 +84,43 @@ const DEFAULT_TEMPLATE = [
 	"",
 ].join("\n");
 
-/** What the body says when there was nothing to clip. */
+/** What the body says when there was nothing to clip and nothing to say. */
 const NO_CONTENT = [
 	"> [!warning] No content could be clipped",
 	"> The page was fetched but its text is rendered by JavaScript, which this",
 	"> plugin does not run. Open the original and clip it by hand if you want",
 	"> the text here.",
 ].join("\n");
+
+/**
+ * What the body says for a short-form post — a Bluesky or Mastodon post, say.
+ *
+ * These pages are client-rendered, so they used to get the warning above, printed
+ * directly underneath the post's own text: the meta description of a Bluesky post
+ * *is* the post. Saying nothing could be clipped, immediately below the thing that
+ * had been clipped, was simply wrong.
+ *
+ * The description is not repeated here. The template already prints it above, and
+ * a note carrying the same 200 characters twice reads worse than one that explains
+ * itself once.
+ */
+const SHORT_POST = [
+	"> [!note] Short post",
+	"> This is a short-form post, and the text above is the whole of it. There is no",
+	"> longer article to clip.",
+].join("\n");
+
+/**
+ * The note's body: the clipped article, the short-post note, or the warning.
+ *
+ * A page counts as a short post when nothing could be extracted but the page did
+ * describe itself — which is what a social post looks like from the outside.
+ */
+export function bodyFor(page: FetchedPage): string {
+	if (page.markdown) return page.markdown;
+	if (page.description.trim()) return SHORT_POST;
+	return NO_CONTENT;
+}
 
 /**
  * Every resource URL already recorded in the notes folder, mapped to the note
@@ -154,7 +184,7 @@ export async function createResourceNote(
 			site: page.siteName,
 			description: page.description,
 			date,
-			content: page.markdown || NO_CONTENT,
+			content: bodyFor(page),
 		});
 
 		const path = await uniquePath(app, folder, date, item.title);

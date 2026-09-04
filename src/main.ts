@@ -1,4 +1,11 @@
 import { Notice, Platform, Plugin } from "obsidian";
+import {
+	MigrationSummary,
+	createNotesForV1Items,
+	previewV1Items,
+	retagTagmeNotes,
+	rewriteV1TaskLines,
+} from "./migration";
 import { processDailyNotes } from "./processor";
 import { ReadingQueueSettingTab } from "./settingsTab";
 import { DEFAULT_TIMING, waitForSync } from "./syncGate";
@@ -23,10 +30,91 @@ export default class ReadingQueuePlugin extends Plugin {
 			},
 		});
 
+		// The one-off conversion of the pre-v2 back catalogue. Four commands
+		// rather than one, deliberately: preview touches nothing, creating notes
+		// only adds files, rewriting edits nineteen historical daily notes, and
+		// re-tagging spends money. Run and inspected separately, a bad step costs
+		// one step instead of the lot.
+		this.addCommand({
+			id: "migrate-v1-preview",
+			name: "Migrate v1 items: 0. preview (changes nothing)",
+			callback: () => {
+				void this.migrate("previewing", () => previewV1Items(this.app, this.settings));
+			},
+		});
+
+		this.addCommand({
+			id: "migrate-v1-create-notes",
+			name: "Migrate v1 items: 1. create resource notes",
+			callback: () => {
+				void this.migrate("creating notes", (progress) =>
+					createNotesForV1Items(this.app, this.settings, progress),
+				);
+			},
+		});
+
+		this.addCommand({
+			id: "migrate-v1-rewrite-tasks",
+			name: "Migrate v1 items: 2. rewrite task lines",
+			callback: () => {
+				void this.migrate("rewriting task lines", () =>
+					rewriteV1TaskLines(this.app, this.settings),
+				);
+			},
+		});
+
+		this.addCommand({
+			id: "migrate-v1-retag",
+			name: "Migrate v1 items: 3. re-tag #tagme notes",
+			callback: () => {
+				void this.migrate("re-tagging", (progress) =>
+					retagTagmeNotes(this.app, this.settings, progress),
+				);
+			},
+		});
+
 		if (!Platform.isMobile && this.settings.runOnStartupDesktop) {
 			this.app.workspace.onLayoutReady(() => {
 				void this.startupRun();
 			});
+		}
+	}
+
+	/**
+	 * Run one migration step, with a notice that counts up.
+	 *
+	 * Shares the `running` flag with the ordinary queue run: a migration and a
+	 * refresh both rewrite daily notes, and two of those at once is the
+	 * duplicate bug all over again.
+	 */
+	private async migrate(
+		label: string,
+		work: (
+			onProgress: (done: number, total: number) => void,
+		) => Promise<MigrationSummary>,
+	): Promise<void> {
+		if (this.running) {
+			new Notice("Reading queue: already running");
+			return;
+		}
+
+		this.running = true;
+		// Duration 0 keeps the notice up: this takes minutes, not seconds, and a
+		// progress count that vanishes after five seconds is worse than none.
+		const notice = new Notice(`Reading queue: ${label}…`, 0);
+
+		try {
+			const summary = await work((done, total) => {
+				notice.setMessage(`Reading queue: ${label} — ${done} of ${total}`);
+			});
+			notice.hide();
+			new Notice(summary.message, 15000);
+		} catch (error) {
+			notice.hide();
+			console.error(`[reading-queue] migration (${label}) failed`, error);
+			new Notice(`Reading queue: ${label} failed — see the developer console`);
+		} finally {
+			this.running = false;
 		}
 	}
 
