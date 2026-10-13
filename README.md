@@ -56,6 +56,8 @@ that yields neither body nor description gets the warning it deserves. The task 
 created either way, and either note is a perfectly good hub item — the frontmatter is
 complete and the original link is there.
 
+**Bluesky posts are the exception (since 0.6.0).** A Bluesky post's HTML holds the post at most, never its replies — on `bsky.app` just the post text, on other AT Protocol front ends such as `mu.social` not even that. But the thread is public, and Bluesky's AppView serves it as data. So for a post link on one of the hosts listed in settings, or any page that declares its own Bluesky post address (an `at:canonical` tag), the note gets the post, the posts it replies to, and its replies as nested quotes, with full links restored where Bluesky shortened them. If the AppView can't be reached, the note falls back to the behaviour above.
+
 ---
 
 ## Files — what to share, and what not to
@@ -234,6 +236,9 @@ old today-only behaviour, or higher to reach further back.
 | Create a note per resource | on | Off returns to plain link-only tasks; notes already written are left alone |
 | Resource notes folder | `reading queue` | Also how the plugin knows which links it has already handled |
 | Resource note template | `templates/reading queue item.md` | Plain markdown with `{{placeholders}}` — **not** a Templater template. Missing falls back to a built-in default |
+| Bluesky hosts | `bsky.app`, `mu.social` | One per line. Post links on these get the whole reply thread. Empty the list to switch it off |
+| AppView | `https://public.api.bsky.app` | Where those threads are read from |
+| Reply depth | `6` | Levels of replies clipped below a post; 0 = the post alone |
 | Daily notes folder | `DWNP/daily notes` | Where the `YYYY-MM-DD.md` notes live |
 | Project tags file | `projects/project tags.md` | Any `#tag` in this file becomes selectable |
 | Inbox heading | `shared from apps` | Must be the **last** section of the note |

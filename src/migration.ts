@@ -316,7 +316,7 @@ export async function createNotesForV1Items(
 			continue;
 		}
 
-		const page = await fetchPage(item.url);
+		const page = await fetchPage(item.url, settings);
 		const title = chooseTitle(item.label, page.title, item.url);
 
 		// `tagged: true` with the line's own tags: this is not a tagging run, it

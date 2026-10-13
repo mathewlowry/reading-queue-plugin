@@ -192,7 +192,7 @@ async function processNote(
 
 	const items: ProcessedItem[] = [];
 	for (const url of candidates) {
-		const page = await fetchPage(url);
+		const page = await fetchPage(url, settings);
 		const result = await suggestTags(settings, tags, {
 			url,
 			title: page.title,

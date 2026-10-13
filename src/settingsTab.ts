@@ -141,6 +141,47 @@ export class ReadingQueueSettingTab extends PluginSettingTab {
 				}),
 			);
 
+		new Setting(containerEl).setName("Bluesky threads").setHeading();
+
+		new Setting(containerEl)
+			.setName("Bluesky hosts")
+			.setDesc(
+				"Websites whose post links are Bluesky posts, one per line. Their notes get the post " +
+					"and its replies, read from the AppView below, instead of the page's one-line " +
+					"summary. Pages that declare their own Bluesky post address get the same treatment " +
+					"from any host.",
+			)
+			.addTextArea((text) =>
+				text.setValue(this.plugin.settings.blueskyHosts.join("\n")).onChange(async (value) => {
+					this.plugin.settings.blueskyHosts = value
+						.split(/[\n,]/)
+						.map((host) => host.trim())
+						.filter(Boolean);
+					await this.plugin.saveSettings();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName("AppView")
+			.setDesc("The public Bluesky API address the threads are read from.")
+			.addText((text) =>
+				text.setValue(this.plugin.settings.blueskyAppView).onChange(async (value) => {
+					this.plugin.settings.blueskyAppView = value.trim().replace(/\/+$/, "");
+					await this.plugin.saveSettings();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Reply depth")
+			.setDesc("How many levels of replies to clip below a post. 0 clips the post alone.")
+			.addText((text) =>
+				text.setValue(String(this.plugin.settings.blueskyThreadDepth)).onChange(async (value) => {
+					const depth = Number.parseInt(value, 10);
+					this.plugin.settings.blueskyThreadDepth = Number.isFinite(depth) && depth > 0 ? depth : 0;
+					await this.plugin.saveSettings();
+				}),
+			);
+
 		new Setting(containerEl).setName("Paths").setHeading();
 
 		new Setting(containerEl)

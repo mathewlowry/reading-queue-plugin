@@ -27,7 +27,8 @@
 
 import { requestUrl } from "obsidian";
 import Defuddle from "defuddle/full";
-import { FetchedPage } from "./types";
+import { fetchBlueskyThread } from "./bluesky";
+import { FetchedPage, ReadingQueueSettings } from "./types";
 
 const MAX_CONTENT_CHARS = 2000;
 const MAX_DESCRIPTION_CHARS = 500;
@@ -68,7 +69,10 @@ function failed(url: string): FetchedPage {
  * Fetch a page. Never throws: on any failure it returns the raw URL as the
  * title and empty content, so the item still becomes a task.
  */
-export async function fetchPage(url: string): Promise<FetchedPage> {
+export async function fetchPage(
+	url: string,
+	settings?: ReadingQueueSettings,
+): Promise<FetchedPage> {
 	try {
 		const response = await requestUrl({
 			url,
@@ -80,6 +84,32 @@ export async function fetchPage(url: string): Promise<FetchedPage> {
 		if (response.status >= 400 || !response.text) return failed(url);
 
 		const html = response.text;
+
+		// A Bluesky post: the page holds at most the post itself, but the
+		// AppView holds the whole thread. The page is still read, for its
+		// title, description and image; the thread replaces the body.
+		const thread = settings
+			? await fetchBlueskyThread(url, html, {
+					hosts: settings.blueskyHosts,
+					appView: settings.blueskyAppView,
+					depth: settings.blueskyThreadDepth,
+				})
+			: null;
+		if (thread) {
+			return {
+				title: extractTitle(html) || url,
+				description: extractDescription(html) || "",
+				content: excerptFrom(thread.markdown),
+				markdown: thread.markdown,
+				author: thread.author,
+				published: thread.published,
+				siteName: "Bluesky",
+				image: extractImage(html, url),
+				shell: false,
+				ok: true,
+			};
+		}
+
 		const clipped = clip(html, url);
 
 		// The excerpt the tagger sees comes from the cleaned markdown when

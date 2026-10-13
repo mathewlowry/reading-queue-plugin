@@ -40,6 +40,17 @@ export interface ReadingQueueSettings {
 	 * clip.
 	 */
 	noteTemplatePath: string;
+	/**
+	 * Hosts whose `/profile/<actor>/post/<id>` links are Bluesky posts, clipped
+	 * with their reply threads from the AppView rather than from the page.
+	 * Pages carrying an `at:canonical` post tag get the same treatment
+	 * whatever their host.
+	 */
+	blueskyHosts: string[];
+	/** AppView the threads are requested from. */
+	blueskyAppView: string;
+	/** Levels of replies to clip below a post. 0 = the post alone. */
+	blueskyThreadDepth: number;
 	/** Log detail to the developer console. */
 	debug: boolean;
 }
@@ -57,6 +68,9 @@ export const DEFAULT_SETTINGS: ReadingQueueSettings = {
 	createNotes: true,
 	notesFolder: "reading queue",
 	noteTemplatePath: "templates/reading queue item.md",
+	blueskyHosts: ["bsky.app", "mu.social"],
+	blueskyAppView: "https://public.api.bsky.app",
+	blueskyThreadDepth: 6,
 	debug: false,
 };
 
