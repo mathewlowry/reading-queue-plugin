@@ -1,6 +1,10 @@
 node_modules/
 main.js
+data.json
 *.js.map
+
+# Pre-backfill copies of vault notes (2026-10-13): Mathew's notes, not code - keep local only
+archive/bluesky-backfill-*/
 
 # ...but the archived builds are the point of archive/ - keep them
 !archive/**/main.js
