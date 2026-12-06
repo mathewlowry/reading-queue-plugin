@@ -1,5 +1,7 @@
 # Reading Queue Processor
 
+> *Personal tooling, shared as is. Built for my own Obsidian content pipeline; it may not fit yours without changes. Issues and suggestions welcome, but no promises of support or fixes.* [Read more](https://experiments.myhub.ai/myhub_on_the_atmosphere)
+
 An Obsidian plugin. It takes the raw URLs that pile up under `## shared from apps`
 in today's daily note, clips each page into a note of its own, asks Claude which of
 *your* project tags apply, and writes a reading-queue task under
