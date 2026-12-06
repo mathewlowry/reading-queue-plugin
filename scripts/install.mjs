@@ -64,7 +64,7 @@ const TARGET = join(VAULT, ".obsidian", "plugins", "reading-queue-processor");
 // installed folder is also the folder you can share with someone else.
 // NOTE: data.json (created here when you save settings) holds the API key —
 // it is deliberately never copied, and must never be shared.
-const FILES = ["main.js", "manifest.json", "README.md"];
+const FILES = ["main.js", "manifest.json", "README.md", "THIRD-PARTY-NOTICES.txt"];
 
 if (!existsSync(VAULT)) {
 	console.error(`Vault not found at: ${VAULT}`);

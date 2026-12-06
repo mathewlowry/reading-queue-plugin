@@ -401,4 +401,11 @@ bridge between the two.
 
 ## Licence
 
-MIT. Author: Mathew Lowry.
+MIT, Copyright (c) 2026 Mathew Lowry: see `LICENSE`.
+
+The built plugin bundles other people's code: defuddle, and the libraries
+defuddle's full build carries inside it (turndown, temml, mathml-to-latex,
+@xmldom/xmldom), all MIT. The build writes their notices to
+`THIRD-PARTY-NOTICES.txt` and puts the same text at the top of `main.js`, so
+the notices travel with every copy. If defuddle is upgraded, the build warns:
+re-check which libraries its full build carries (`esbuild.config.mjs`).
